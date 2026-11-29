@@ -1,0 +1,249 @@
+{
+  "plugin_id": "community.book-lookup",
+  "version": "1.0.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "presentation": {
+    "display_name": "Book Lookup",
+    "summary": "Book and audiobook metadata from every major provider, merged, plus a lookup page to search them all at once.",
+    "description_markdown": "Searches **Hardcover, Google Books, Open Library, ISBNdb, Apple Books, Audible and Audnexus** in parallel, merges duplicate results by ISBN, ASIN and title, and fills missing fields from the other sources.\n\n- **Metadata provider** for ebook and audiobook libraries (covers, descriptions, authors, narrators, series, ISBNs, genres, ratings).\n- **Book Lookup page** in the Silo menu: search by title, author, ISBN or ASIN, compare sources and copy IDs.",
+    "setup_markdown": "1. Install the plugin and open its settings.\n2. Optional keys: **ISBNdb** (paid, pick your plan), **Hardcover** (free token from hardcover.app → Settings → API) and **Google Books** (raises quota). Sources that need a key stay off until it is set.\n3. Set **Region** to your Audible / Apple Books store (for example `uk`).\n4. Add **Book Lookup** to your ebook and audiobook libraries' metadata provider chain.\n5. Open **Book Lookup** from the navigation menu to search manually.",
+    "publisher_name": "Peter",
+    "license_spdx": "MIT"
+  },
+  "supported_platforms": [
+    {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64"
+    },
+    {
+      "os": "darwin",
+      "arch": "arm64"
+    },
+    {
+      "os": "freebsd",
+      "arch": "amd64"
+    }
+  ],
+  "capabilities": [
+    {
+      "type": "metadata_provider.v1",
+      "id": "book-lookup",
+      "display_name": "Book Lookup",
+      "description": "Merged book and audiobook metadata from Hardcover, Google Books, Open Library, ISBNdb, Apple Books, Audible and Audnexus.",
+      "metadata": {
+        "default_priority": {
+          "ebook": 1,
+          "audiobook": 1
+        }
+      }
+    },
+    {
+      "type": "http_routes.v1",
+      "id": "lookup",
+      "display_name": "Book Lookup",
+      "description": "Search page and JSON API for looking up books across every source."
+    }
+  ],
+  "http_routes": [
+    {
+      "id": "page",
+      "method": "GET",
+      "path": "/booklookup",
+      "access": "authenticated",
+      "navigable": true,
+      "navigation_kind": "user",
+      "navigation_label": "Book Lookup"
+    },
+    {
+      "id": "api",
+      "method": "GET",
+      "path": "/booklookup/*",
+      "access": "authenticated"
+    }
+  ],
+  "global_config_schema": [
+    {
+      "key": "enabled_sources",
+      "title": "Enabled sources",
+      "description": "Comma-separated source IDs: hardcover, googlebooks, openlibrary, isbndb, apple, audible, audnexus. Leave empty to use every source that is configured.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Source IDs",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "hardcover,googlebooks,openlibrary,isbndb,apple,audible,audnexus"
+          }
+        ]
+      }
+    },
+    {
+      "key": "region",
+      "title": "Region",
+      "description": "Store used for Audible, Audnexus and Apple Books results.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Region",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "uk",
+            "options": [
+              {
+                "value": "uk",
+                "label": "United Kingdom"
+              },
+              {
+                "value": "us",
+                "label": "United States"
+              },
+              {
+                "value": "ca",
+                "label": "Canada"
+              },
+              {
+                "value": "au",
+                "label": "Australia"
+              },
+              {
+                "value": "de",
+                "label": "Germany"
+              },
+              {
+                "value": "fr",
+                "label": "France"
+              },
+              {
+                "value": "it",
+                "label": "Italy"
+              },
+              {
+                "value": "es",
+                "label": "Spain"
+              },
+              {
+                "value": "in",
+                "label": "India"
+              },
+              {
+                "value": "jp",
+                "label": "Japan"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "isbndb_api_key",
+      "title": "ISBNdb API key",
+      "description": "Key from isbndb.com → API. ISBNdb is skipped until this is set.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "API key",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "isbndb_plan",
+      "title": "ISBNdb plan",
+      "description": "Your ISBNdb subscription. Sets the API host and request rate.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Plan",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "basic",
+            "options": [
+              {
+                "value": "basic",
+                "label": "Basic (1 request/s)"
+              },
+              {
+                "value": "premium",
+                "label": "Premium (3 requests/s)"
+              },
+              {
+                "value": "pro",
+                "label": "Pro (5 requests/s)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "hardcover_api_key",
+      "title": "Hardcover API token",
+      "description": "Token from hardcover.app → Settings → API. Hardcover is skipped until this is set.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "API token",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "google_books_api_key",
+      "title": "Google Books API key",
+      "description": "Optional. Google Books works without a key but with a lower daily quota.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "API key",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "fill_gaps",
+      "title": "Fill gaps from other sources",
+      "description": "When matching an item, use the chosen source first and fill empty fields (narrators, page count, series, ISBN) from the other sources.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Fill gaps",
+            "control": "ADMIN_FORM_CONTROL_SELECT",
+            "default_value": "on",
+            "options": [
+              {
+                "value": "on",
+                "label": "On"
+              },
+              {
+                "value": "off",
+                "label": "Off"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Lookup · Silo</title>
+<style>
+  :root {
+    --bg: #070b14; --panel: rgba(18, 28, 48, .72); --panel-2: rgba(28, 42, 70, .6);
+    --line: rgba(120, 160, 255, .16); --text: #e8eefc; --muted: #8b9ab8;
+    --blue: #3d8bff; --blue-2: #6fb1ff; --ok: #3ad29f; --warn: #ffb547; --bad: #ff6b7a;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh;
+    background: radial-gradient(1200px 600px at 10% -10%, rgba(61,139,255,.22), transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, rgba(111,177,255,.12), transparent 60%), var(--bg); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 18px 60px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .logo { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--blue), var(--blue-2)); box-shadow: 0 6px 24px rgba(61,139,255,.45); }
+  h1 { font-size: 21px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .glass { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  form.search { padding: 14px; display: grid; gap: 10px;
+    grid-template-columns: minmax(0,2.2fr) minmax(0,1.3fr) 150px auto; }
+  input, select, button { font: inherit; color: inherit; }
+  input, select { width: 100%; padding: 11px 13px; border-radius: 10px; background: rgba(5,10,20,.65);
+    border: 1px solid var(--line); outline: none; transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(61,139,255,.22); }
+  .btn { padding: 11px 20px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 600;
+    background: linear-gradient(135deg, var(--blue), #2a6fe0); box-shadow: 0 6px 20px rgba(61,139,255,.35); }
+  .btn:disabled { opacity: .6; cursor: progress; }
+  .btn.ghost { background: var(--panel-2); box-shadow: none; border: 1px solid var(--line); font-weight: 500; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; grid-column: 1 / -1; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 13px;
+    border: 1px solid var(--line); background: rgba(5,10,20,.5); cursor: pointer; user-select: none; }
+  .chip input { display: none; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .chip.on { border-color: rgba(61,139,255,.6); background: rgba(61,139,255,.16); }
+  .chip.on .dot { background: var(--ok); }
+  .chip.off { opacity: .5; cursor: not-allowed; }
+  .chip small { color: var(--muted); }
+  .status { margin: 16px 2px 10px; color: var(--muted); font-size: 13px; min-height: 18px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .warn { color: var(--warn); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
+  .card { overflow: hidden; cursor: pointer; transition: transform .15s, border-color .15s; display: flex; flex-direction: column; }
+  .card:hover, .card:focus-visible { transform: translateY(-3px); border-color: rgba(61,139,255,.55); outline: none; }
+  .cover { isolation: isolate; aspect-ratio: 2/3; background: linear-gradient(160deg, #18243d, #0c1322); position: relative; overflow: hidden; }
+  .cover.square { aspect-ratio: 1/1; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center;
+    color: var(--muted); font-weight: 600; font-size: 14px; }
+  .kind { position: absolute; top: 8px; left: 8px; font-size: 11px; padding: 3px 8px; border-radius: 6px;
+    background: rgba(5,10,20,.75); border: 1px solid var(--line); }
+  .meta { padding: 10px 11px 12px; display: grid; gap: 3px; }
+  .t { font-weight: 650; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .a { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .b { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: rgba(61,139,255,.15); color: var(--blue-2); }
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  /* detail */
+  dialog { border: 0; padding: 0; background: transparent; color: var(--text); max-width: 960px; width: calc(100% - 24px); }
+  dialog::backdrop { background: rgba(2,5,12,.72); backdrop-filter: blur(4px); }
+  .detail { padding: 20px; display: grid; grid-template-columns: 230px 1fr; gap: 22px; max-height: 88vh; overflow: auto; }
+  .detail .cover { border-radius: 10px; }
+  .detail h2 { margin: 0 0 2px; font-size: 22px; }
+  .detail h3 { margin: 0 0 10px; font-weight: 500; color: var(--muted); font-size: 15px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; font-size: 13.5px; margin: 14px 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-word; }
+  .desc { white-space: pre-line; font-size: 14px; line-height: 1.6; color: #cfd8ee; margin-top: 10px; }
+  .ids { display: grid; gap: 6px; margin-top: 8px; }
+  .id { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 7px 10px; border-radius: 8px; background: rgba(5,10,20,.5); border: 1px solid var(--line); }
+  .id code { flex: 1; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--blue-2); overflow: hidden; text-overflow: ellipsis; }
+  .id span { color: var(--muted); min-width: 92px; }
+  .id button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 5px; }
+  .id button:hover { color: var(--text); background: var(--panel-2); }
+  dialog { position: fixed; }
+  .close { position: absolute; top: 10px; right: 10px; z-index: 3; padding: 7px 12px; }
+  .loading { opacity: .55; pointer-events: none; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--blue);
+    border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  @media (max-width: 760px) {
+    form.search { grid-template-columns: 1fr 1fr; }
+    form.search .q { grid-column: 1 / -1; }
+    .detail { grid-template-columns: 1fr; }
+    .detail .cover { max-width: 220px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    </div>
+    <div>
+      <h1>Book Lookup</h1>
+      <div class="sub">Search every book and audiobook source at once. Title, author, ISBN or ASIN.</div>
+    </div>
+  </header>
+
+  <form class="search glass" id="f" autocomplete="off">
+    <input class="q" id="q" placeholder="Title, ISBN or ASIN…" aria-label="Title, ISBN or ASIN" required>
+    <input id="author" placeholder="Author (optional)" aria-label="Author">
+    <select id="type" aria-label="Type">
+      <option value="">Books &amp; audio</option>
+      <option value="ebook">Books</option>
+      <option value="audiobook">Audiobooks</option>
+    </select>
+    <button class="btn" id="go" type="submit">Search</button>
+    <div class="chips" id="chips"></div>
+  </form>
+
+  <div class="status" id="status"></div>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty">Try “Project Hail Mary”, “Terry Pratchett” or an ISBN like 9780441013593.</div>
+</div>
+
+<dialog id="dlg"><button class="btn ghost close" id="x" aria-label="Close">✕</button><div class="glass detail" id="detail"></div></dialog>
+
+<script>
+(() => {
+  const NAMES = { hardcover: "Hardcover", googlebooks: "Google Books", openlibrary: "Open Library", isbndb: "ISBNdb",
+    apple: "Apple Books", audible: "Audible", audnexus: "Audnexus", isbn: "ISBN", asin: "ASIN" };
+  // Works whether the host mounts us at /booklookup or /.../plugins/<id>/booklookup.
+  const path = location.pathname;
+  const i = path.indexOf("/booklookup");
+  const BASE = (i >= 0 ? path.slice(0, i + "/booklookup".length) : path.replace(/\/$/, "")) + "/api/";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeURL = (u) => /^https:\/\//i.test(u || "") ? u : "";
+  let sources = [];
+  let results = [];
+
+  async function api(name, params) {
+    const r = await fetch(BASE + name + (params ? "?" + new URLSearchParams(params) : ""), { credentials: "same-origin" });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || ("HTTP " + r.status));
+    return body;
+  }
+
+  function selected() {
+    return [...document.querySelectorAll("#chips input:checked")].map((c) => c.value);
+  }
+
+  function saveChips() {
+    try { localStorage.setItem("booklookup.sources", JSON.stringify(selected())); } catch {}
+  }
+
+  async function loadSources() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("booklookup.sources") || "null"); } catch {}
+    try {
+      const data = await api("sources");
+      sources = data.sources || [];
+    } catch (e) {
+      $("status").innerHTML = '<span class="warn">Could not load sources: ' + esc(e.message) + "</span>";
+      return;
+    }
+    $("chips").innerHTML = sources.map((s) => {
+      const usable = s.enabled;
+      const on = usable && (!saved || saved.includes(s.id));
+      const why = !s.configured ? " <small>· needs key</small>" : (!usable ? " <small>· disabled</small>" : "");
+      return `<label class="chip ${on ? "on" : ""} ${usable ? "" : "off"}" title="${esc(s.kinds.join(", "))}">
+        <input type="checkbox" value="${esc(s.id)}" ${on ? "checked" : ""} ${usable ? "" : "disabled"}>
+        <span class="dot"></span>${esc(s.name)}${why}</label>`;
+    }).join("");
+    $("chips").addEventListener("change", (e) => {
+      e.target.closest(".chip").classList.toggle("on", e.target.checked);
+      saveChips();
+    });
+  }
+
+  function people(b, role) {
+    return (b.people || []).filter((p) => (p.role || "author") === role).map((p) => p.name);
+  }
+
+  function coverHTML(b, cls = "") {
+    const img = safeURL(b.cover_url);
+    const square = b.kind === "audiobook" ? " square" : "";
+    return `<div class="cover${square} ${cls}">
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
+      <div class="ph" ${img ? 'style="z-index:-1"' : ""}>${esc(b.title)}</div>
+      ${b.kind ? `<span class="kind">${b.kind === "audiobook" ? "🎧 Audio" : "📖 Book"}</span>` : ""}
+    </div>`;
+  }
+
+  function render() {
+    $("empty").style.display = results.length ? "none" : "block";
+    $("grid").innerHTML = results.map((b, idx) => `
+      <div class="card glass" tabindex="0" data-i="${idx}">
+        ${coverHTML(b)}
+        <div class="meta">
+          <div class="t">${esc(b.title)}</div>
+          <div class="a">${esc(people(b, "author").join(", ") || "Unknown author")}${b.year ? " · " + b.year : ""}</div>
+          <div class="badges">${(b.sources || [b.source]).map((s) => `<span class="b">${esc(NAMES[s] || s)}</span>`).join("")}</div>
+        </div>
+      </div>`).join("");
+  }
+
+  async function search(ev) {
+    ev && ev.preventDefault();
+    const q = $("q").value.trim();
+    if (!q) return;
+    const src = selected();
+    if (!src.length) { $("status").innerHTML = '<span class="warn">Pick at least one source.</span>'; return; }
+    $("go").disabled = true;
+    $("grid").classList.add("loading");
+    $("status").innerHTML = '<span class="spin"></span> Searching ' + src.length + " sources…";
+    const t0 = performance.now();
+    try {
+      const data = await api("search", { q, author: $("author").value.trim(), type: $("type").value, sources: src.join(","), limit: 40 });
+      results = data.results || [];
+      const errs = Object.entries(data.errors || {});
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      $("status").innerHTML = `<span>${results.length} result${results.length === 1 ? "" : "s"} in ${secs}s</span>` +
+        errs.map(([s, m]) => `<span class="warn">⚠ ${esc(NAMES[s] || s)}: ${esc(m)}</span>`).join("");
+      render();
+    } catch (e) {
+      $("status").innerHTML = '<span class="warn">Search failed: ' + esc(e.message) + "</span>";
+    } finally {
+      $("go").disabled = false;
+      $("grid").classList.remove("loading");
+    }
+  }
+
+  function detailHTML(b, loading) {
+    const authors = people(b, "author"), narrators = people(b, "narrator");
+    const others = (b.people || []).filter((p) => !["author", "narrator", ""].includes(p.role || "author"));
+    const rows = [
+      ["Author", authors.join(", ")], ["Narrator", narrators.join(", ")],
+      ...others.map((p) => [p.role[0].toUpperCase() + p.role.slice(1), p.name]),
+      ["Series", b.series_name ? b.series_name + (b.series_position ? " #" + b.series_position : "") : ""],
+      ["Published", b.published_date || (b.year || "")], ["Publisher", b.publisher],
+      ["Pages", b.pages || ""], ["Length", b.runtime_minutes ? Math.floor(b.runtime_minutes / 60) + "h " + (b.runtime_minutes % 60) + "m" : ""],
+      ["Language", b.language], ["Genres", (b.genres || []).join(", ")],
+      ["Rating", b.rating ? (b.rating / 2).toFixed(2) + " / 5" + (b.rating_count ? ` (${b.rating_count.toLocaleString()})` : "") : ""],
+      ["Sources", (b.sources || []).map((s) => NAMES[s] || s).join(", ")],
+    ].filter(([, v]) => v !== "" && v != null);
+    const ids = Object.entries(b.ids || {}).sort(([a], [c]) => (a === "isbn" || a === "asin" ? -1 : 0) - (c === "isbn" || c === "asin" ? -1 : 0));
+    if (b.isbn10) ids.splice(1, 0, ["isbn10", b.isbn10]);
+    const link = safeURL(b.url);
+    return `
+      <div>${coverHTML(b)}
+        ${link ? `<p><a class="btn ghost" style="display:block;text-align:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open on ${esc(NAMES[b.source] || b.source)} ↗</a></p>` : ""}
+      </div>
+      <div>
+        <h2 style="padding-right:44px">${esc(b.title)}</h2>
+        ${b.subtitle ? `<h3>${esc(b.subtitle)}</h3>` : ""}
+        ${loading ? '<div class="sub"><span class="spin"></span> Loading full details from every source…</div>' : ""}
+        <dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        <div class="ids">${ids.map(([k, v]) => `<div class="id"><span>${esc(k === "isbn" ? "ISBN-13" : k === "isbn10" ? "ISBN-10" : NAMES[k] || k)}</span><code>${esc(v)}</code><button data-copy="${esc(v)}" title="Copy">⧉</button></div>`).join("")}</div>
+        ${b.description ? `<div class="desc">${esc(b.description)}</div>` : ""}
+      </div>`;
+  }
+
+  async function open(b) {
+    const d = $("detail");
+    d.innerHTML = detailHTML(b, true);
+    $("dlg").showModal();
+    try {
+      const params = { primary: b.source, type: b.kind || $("type").value, ...(b.ids || {}) };
+      const data = await api("item", params);
+      if ($("dlg").open) d.innerHTML = detailHTML(data.item, false);
+    } catch (e) {
+      if ($("dlg").open) {
+        d.innerHTML = detailHTML(b, false);
+        d.querySelector("h2").insertAdjacentHTML("afterend", '<div class="sub warn">Full details unavailable: ' + esc(e.message) + "</div>");
+      }
+    }
+  }
+
+  $("grid").addEventListener("click", (e) => {
+    const c = e.target.closest(".card");
+    if (c) open(results[+c.dataset.i]);
+  });
+  $("grid").addEventListener("keydown", (e) => {
+    const c = e.target.closest(".card");
+    if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(results[+c.dataset.i]); }
+  });
+  $("dlg").addEventListener("click", (e) => {
+    if (e.target.id === "dlg" || e.target.id === "x") $("dlg").close();
+    const btn = e.target.closest("[data-copy]");
+    if (btn) {
+      navigator.clipboard?.writeText(btn.dataset.copy).then(() => { btn.textContent = "✓"; setTimeout(() => (btn.textContent = "⧉"), 1200); });
+    }
+  });
+  $("f").addEventListener("submit", search);
+  loadSources();
+})();
+</script>
+</body>
+</html>
