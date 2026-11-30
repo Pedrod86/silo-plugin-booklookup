@@ -293,7 +293,14 @@
     }
   });
   $("f").addEventListener("submit", search);
-  loadSources();
+  // Deep links: …/booklookup?q=Dune&author=Frank+Herbert&type=ebook (or ?isbn= / ?asin=)
+  // fill the form and search straight away, so other pages can link here.
+  const params = new URLSearchParams(location.search);
+  const preset = params.get("isbn") || params.get("asin") || params.get("q") || params.get("title") || "";
+  if (preset) $("q").value = preset.slice(0, 300);
+  if (params.get("author")) $("author").value = params.get("author").slice(0, 200);
+  if (["ebook", "audiobook"].includes(params.get("type"))) $("type").value = params.get("type");
+  loadSources().then(() => { if (preset) search(); });
 })();
 </script>
 </body>

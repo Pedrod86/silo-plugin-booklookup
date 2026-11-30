@@ -62,4 +62,16 @@ books/             sources + merge engine (standard library only, fully tested)
 lookup/            lookup page (index.html, embedded) + JSON API
 ```
 
+## Open the lookup page from a book
+
+The page accepts search terms in its URL and searches as soon as it loads. Any link, bookmark or injected button can open it pre-filled:
+
+```
+…/booklookup?q=Dune&author=Frank%20Herbert&type=ebook
+…/booklookup?isbn=9780441013593
+…/booklookup?asin=B002V1OF70&type=audiobook
+```
+
+To re-match a book in your library from its own page, use Silo's **Identify** (or **Edit metadata → Search**) and pick **Book Lookup** as the provider. That uses the same merged search.
+
 Lookup page API (behind Silo auth): `GET …/booklookup/api/sources`, `…/api/search?q=&author=&type=ebook|audiobook&sources=a,b`, `…/api/item?primary=<source>&<source>=<id>&isbn=&asin=`.
