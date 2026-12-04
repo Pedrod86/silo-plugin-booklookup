@@ -28,6 +28,16 @@ Goodreads, Amazon and StoryGraph aren't included because none of them has a publ
 - **Get metadata:** the source you picked loads first. With **Fill gaps** on, the other sources fill any empty fields using their own IDs and the ISBN or ASIN. A record found that way is only used if its title matches.
 - A bare ISBN (`978…`) or ASIN (`B0…`) in the title field is detected automatically.
 
+## Grab metadata into your library
+
+On the Book Lookup page, open a result and use **Grab metadata**: find the book in your library and apply the result's details and cover to it. Silo identifies the book with the result's IDs (its source ID, ISBN and ASIN) and pulls the metadata through this plugin, the same as **Match item** does.
+
+- Admins only, because it changes library metadata.
+- Needs an **API key from an admin account** in the plugin's settings (**Silo API key**). Make it unscoped, or scoped to cover catalog reads and match repair.
+- **Silo address** defaults to `http://127.0.0.1:8080`. Change it if the plugin reaches Silo another way.
+- Book Lookup must be in that library's metadata provider chain, or Silo won't ask it for the details.
+- A link such as `…/booklookup?content_id=<id>&q=<title>` opens the page ready to grab metadata for that one book.
+
 ## Build
 
 The plugin needs Go 1.26 and the Silo plugin SDK v0.36.0.

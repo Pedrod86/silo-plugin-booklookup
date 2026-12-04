@@ -4,6 +4,8 @@ package lookup
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,6 +23,27 @@ const Prefix = "/booklookup"
 // reconfigured engine takes effect immediately.
 type Handler struct {
 	Engine func() *books.Engine
+	// Silo reaches the Silo server's API, for grabbing metadata into the
+	// library. Nil or unconfigured leaves the page lookup-only.
+	Silo func() *Silo
+}
+
+// CapabilityID keys the plugin's own "source:id" handle in provider IDs; it
+// must match the metadata provider's capability ID in the manifest.
+const CapabilityID = "book-lookup"
+
+const (
+	headerUserRole  = "X-Silo-User-Role"
+	headerProfileID = "X-Silo-Profile-Id"
+)
+
+func isAdmin(r *http.Request) bool { return strings.EqualFold(r.Header.Get(headerUserRole), "admin") }
+
+func (h *Handler) silo() *Silo {
+	if h.Silo == nil {
+		return nil
+	}
+	return h.Silo()
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +54,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p = p[i+len(Prefix):]
 	}
 	p = "/" + strings.Trim(p, "/")
+	if r.Method == http.MethodPost && p == "/api/apply" {
+		h.apply(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
 	switch p {
+	case "/api/me":
+		writeJSON(w, http.StatusOK, map[string]any{"admin": isAdmin(r), "library": h.silo().Configured()})
+	case "/api/library":
+		h.library(w, r)
 	case "/", "/index.html":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -99,6 +130,112 @@ func (h *Handler) item(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"item": b})
+}
+
+// library lists books in the Silo library matching q, for picking which one
+// a lookup result's metadata goes to. Admins only, as applying is.
+func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
+	if !isAdmin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only admins can change library metadata"})
+		return
+	}
+	s := h.silo()
+	if !s.Configured() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": ErrNotConfigured.Error()})
+		return
+	}
+	v := r.URL.Query()
+	q := limitLen(v.Get("q"), 200)
+	if q == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type part of a title to search your library"})
+		return
+	}
+	list, err := s.SearchLibrary(r.Context(), q, v.Get("type"), strings.TrimSpace(r.Header.Get(headerProfileID)))
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": list})
+}
+
+type applyRequest struct {
+	ContentID string            `json:"content_id"`
+	Source    string            `json:"source"`
+	SourceID  string            `json:"source_id"`
+	ISBN13    string            `json:"isbn13"`
+	ASIN      string            `json:"asin"`
+	IDs       map[string]string `json:"ids"`
+}
+
+// ApplyProviderIDs are the provider IDs that point Silo at this lookup result:
+// the plugin's own handle plus every source ID, ISBN and ASIN it has.
+func ApplyProviderIDs(a applyRequest) map[string]string {
+	ids := map[string]string{}
+	allowed := map[string]bool{"isbn": true, "asin": true}
+	for _, k := range books.AllSourceIDs {
+		allowed[k] = true
+	}
+	for k, v := range a.IDs {
+		k = strings.ToLower(strings.TrimSpace(k))
+		if v = limitLen(v, 100); v != "" && allowed[k] {
+			ids[k] = v
+		}
+	}
+	if a.ISBN13 != "" && ids["isbn"] == "" {
+		ids["isbn"] = limitLen(a.ISBN13, 20)
+	}
+	if a.ASIN != "" && ids["asin"] == "" {
+		ids["asin"] = limitLen(a.ASIN, 20)
+	}
+	src, sid := strings.TrimSpace(a.Source), limitLen(a.SourceID, 100)
+	switch {
+	case src != "" && sid != "" && allowed[src]:
+		ids[CapabilityID] = src + ":" + sid
+	case ids["isbn"] != "":
+		ids[CapabilityID] = "isbn:" + ids["isbn"]
+	}
+	return ids
+}
+
+// apply sends a lookup result's IDs to Silo's match apply for one library
+// book; Silo then pulls the details and cover through this plugin's
+// metadata provider.
+func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
+	if !isAdmin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only admins can change library metadata"})
+		return
+	}
+	s := h.silo()
+	if !s.Configured() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": ErrNotConfigured.Error()})
+		return
+	}
+	var a applyRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&a); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
+		return
+	}
+	a.ContentID = limitLen(a.ContentID, 512)
+	if a.ContentID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pick a book from your library"})
+		return
+	}
+	ids := ApplyProviderIDs(a)
+	if ids[CapabilityID] == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this result has no ID Silo can use"})
+		return
+	}
+	id, updated, err := s.ApplyMatch(r.Context(), a.ContentID, ids)
+	if err != nil {
+		code := http.StatusBadGateway
+		var ae *apiError
+		if errors.As(err, &ae) && (ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden) {
+			err = errors.New("Silo refused the API key: it must belong to an admin account and not be limited to other scopes")
+		}
+		writeJSON(w, code, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"content_id": id, "updated": updated})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

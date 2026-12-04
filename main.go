@@ -45,11 +45,20 @@ func currentEngine() *books.Engine {
 
 // configure rebuilds the engine from the admin settings. The host calls it
 // once per start and restarts the plugin when settings change.
+var silo atomic.Pointer[lookup.Silo]
+
+func currentSilo() *lookup.Silo { return silo.Load() }
+
 func configure(_ context.Context, entries []*pluginv1.ConfigEntry) error {
 	var o books.Options
+	s := &lookup.Silo{}
 	for _, e := range entries {
 		v := configString(e.GetValue())
 		switch strings.TrimSpace(e.GetKey()) {
+		case "silo_url":
+			s.BaseURL = v
+		case "silo_api_key":
+			s.APIKey = v
 		case "enabled_sources":
 			if v != "" {
 				o.EnabledSources = []string{v}
@@ -72,6 +81,7 @@ func configure(_ context.Context, entries []*pluginv1.ConfigEntry) error {
 		o.Region = "uk"
 	}
 	engine.Store(books.New(o))
+	silo.Store(s)
 	return nil
 }
 
@@ -366,7 +376,7 @@ func main() {
 	runtime.ServeManifestWithOptions(manifestJSON, version,
 		runtime.CapabilityServers{
 			MetadataProvider: metadataServer{},
-			HttpRoutes:       routesServer{handler: &lookup.Handler{Engine: currentEngine}},
+			HttpRoutes:       routesServer{handler: &lookup.Handler{Engine: currentEngine, Silo: currentSilo}},
 		},
 		runtime.WithConfigure(configure),
 	)

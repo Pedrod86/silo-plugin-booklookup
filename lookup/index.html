@@ -85,6 +85,18 @@
   .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--blue);
     border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
   @keyframes s { to { transform: rotate(360deg); } }
+  .grab { margin-top: 18px; padding: 14px; border-radius: 12px; background: rgba(61,139,255,.08); border: 1px solid rgba(61,139,255,.28); }
+  .grab h4 { margin: 0 0 4px; font-size: 15px; }
+  .grab .row { display: flex; gap: 8px; margin-top: 10px; }
+  .grab .row input { flex: 1; }
+  .lib { display: grid; gap: 8px; margin-top: 10px; }
+  .lib .it { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: rgba(5,10,20,.5); border: 1px solid var(--line); }
+  .lib img, .lib .noimg { width: 38px; height: 54px; border-radius: 5px; object-fit: cover; background: #18243d; flex: none; }
+  .lib .info { flex: 1; min-width: 0; }
+  .lib .info b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .lib .info small { color: var(--muted); }
+  .lib .btn { padding: 8px 14px; font-size: 13.5px; }
+  .ok { color: var(--ok); }
   @media (max-width: 760px) {
     form.search { grid-template-columns: 1fr 1fr; }
     form.search .q { grid-column: 1 / -1; }
@@ -138,6 +150,19 @@
   const safeURL = (u) => /^https:\/\//i.test(u || "") ? u : "";
   let sources = [];
   let results = [];
+  // Grab metadata: who's looking, whether the plugin can reach Silo, and a
+  // book picked in advance (…/booklookup?content_id=…&q=…, from a book's page).
+  let me = { admin: false, library: false };
+  const urlParams = new URLSearchParams(location.search);
+  const target = urlParams.get("content_id") ? { content_id: urlParams.get("content_id").slice(0, 512), title: (urlParams.get("q") || urlParams.get("title") || "").slice(0, 300) } : null;
+  let current = null;
+
+  async function post(name, body) {
+    const r = await fetch(BASE + name, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    return data;
+  }
 
   async function api(name, params) {
     const r = await fetch(BASE + name + (params ? "?" + new URLSearchParams(params) : ""), { credentials: "same-origin" });
@@ -257,21 +282,103 @@
         ${loading ? '<div class="sub"><span class="spin"></span> Loading full details from every source…</div>' : ""}
         <dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <div class="ids">${ids.map(([k, v]) => `<div class="id"><span>${esc(k === "isbn" ? "ISBN-13" : k === "isbn10" ? "ISBN-10" : NAMES[k] || k)}</span><code>${esc(v)}</code><button data-copy="${esc(v)}" title="Copy">⧉</button></div>`).join("")}</div>
+        <div id="grab"></div>
         ${b.description ? `<div class="desc">${esc(b.description)}</div>` : ""}
       </div>`;
   }
 
+  // ---------- Grab metadata into the library ----------
+
+  function libItemHTML(it) {
+    const img = it.poster_url && (/^https:\/\//i.test(it.poster_url) || it.poster_url.startsWith("/")) ? it.poster_url : "";
+    const who = (it.authors || []).join(", ");
+    return `<div class="it">
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
+      <div class="info"><b>${esc(it.title || "Untitled")}</b><small>${esc([who, it.year || "", it.type === "audiobook" ? "Audiobook" : "Book"].filter(Boolean).join(" · "))}</small></div>
+      <button class="btn" type="button" data-grab="${esc(it.content_id)}" data-title="${esc(it.title || "")}">Grab metadata</button>
+    </div>`;
+  }
+
+  function renderGrab(b) {
+    const g = $("grab");
+    if (!g) return;
+    if (!me.admin) { g.innerHTML = ""; return; }
+    if (!me.library) {
+      g.innerHTML = `<div class="grab"><h4>Grab metadata into your library</h4>
+        <div class="sub">Set a Silo API key (from an admin account) in this plugin's settings, then you can apply this book's details and cover to a book in your library from here.</div></div>`;
+      return;
+    }
+    if (target) {
+      g.innerHTML = `<div class="grab"><h4>Grab metadata</h4>
+        <div class="sub">Apply this result's details and cover to${target.title ? " <b>" + esc(target.title) + "</b>" : " the book you came from"}.</div>
+        <div class="lib"><div class="it"><div class="info"><b>${esc(target.title || "Your book")}</b><small>In your library</small></div>
+        <button class="btn" type="button" data-grab="${esc(target.content_id)}" data-title="${esc(target.title)}">Grab metadata</button></div></div>
+        <div class="sub" id="grabMsg" style="margin-top:8px"></div></div>`;
+      return;
+    }
+    g.innerHTML = `<div class="grab"><h4>Grab metadata into your library</h4>
+      <div class="sub">Find the book in your library, then apply this result's details and cover to it.</div>
+      <form class="row" id="libForm"><input id="libQ" value="${esc(b.title || "")}" placeholder="Title in your library" aria-label="Title in your library">
+      <button class="btn ghost" type="submit">Find</button></form>
+      <div class="lib" id="libList"></div>
+      <div class="sub" id="grabMsg" style="margin-top:8px"></div></div>`;
+    findInLibrary(b);
+  }
+
+  async function findInLibrary(b) {
+    const list = $("libList");
+    const q = ($("libQ") && $("libQ").value.trim()) || b.title || "";
+    if (!list || !q) return;
+    list.innerHTML = '<div class="sub"><span class="spin"></span> Looking in your library…</div>';
+    try {
+      const data = await api("library", { q, type: b.kind || "" });
+      const items = data.items || [];
+      list.innerHTML = items.length ? items.map(libItemHTML).join("") : '<div class="sub">Nothing in your library matches. Try a shorter title.</div>';
+    } catch (e) {
+      list.innerHTML = '<div class="sub warn">' + esc(e.message) + "</div>";
+    }
+  }
+
+  async function grab(btn) {
+    const b = current;
+    if (!b) return;
+    const msg = $("grabMsg");
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.innerHTML = '<span class="spin"></span>';
+    try {
+      const ids = Object.assign({}, b.ids || {});
+      await post("apply", { content_id: btn.dataset.grab, source: b.source, source_id: b.source_id, isbn13: b.isbn13 || "", asin: b.asin || "", ids });
+      btn.textContent = "✓ Grabbed";
+      if (msg) msg.innerHTML = `<span class="ok">Metadata and cover from ${esc(NAMES[b.source] || b.source)} applied to ${esc(btn.dataset.title || "your book")}. It can take a moment to show in Silo.</span>`;
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = label;
+      if (msg) msg.innerHTML = '<span class="warn">Couldn\'t grab metadata: ' + esc(e.message) + "</span>";
+    }
+  }
+
   async function open(b) {
     const d = $("detail");
+    current = b;
     d.innerHTML = detailHTML(b, true);
+    renderGrab(b);
     $("dlg").showModal();
     try {
       const params = { primary: b.source, type: b.kind || $("type").value, ...(b.ids || {}) };
       const data = await api("item", params);
-      if ($("dlg").open) d.innerHTML = detailHTML(data.item, false);
+      if ($("dlg").open && current === b) {
+        current = Object.assign({}, data.item, { source: data.item.source || b.source, source_id: data.item.source_id || b.source_id });
+        const keep = $("libList") ? $("libList").innerHTML : null;
+        const keepQ = $("libQ") ? $("libQ").value : null;
+        d.innerHTML = detailHTML(current, false);
+        renderGrab(current);
+        if (keep != null && $("libList")) { $("libList").innerHTML = keep; if (keepQ != null) $("libQ").value = keepQ; }
+      }
     } catch (e) {
-      if ($("dlg").open) {
+      if ($("dlg").open && current === b) {
         d.innerHTML = detailHTML(b, false);
+        renderGrab(b);
         d.querySelector("h2").insertAdjacentHTML("afterend", '<div class="sub warn">Full details unavailable: ' + esc(e.message) + "</div>");
       }
     }
@@ -287,10 +394,15 @@
   });
   $("dlg").addEventListener("click", (e) => {
     if (e.target.id === "dlg" || e.target.id === "x") $("dlg").close();
+    const g = e.target.closest("[data-grab]");
+    if (g) { grab(g); return; }
     const btn = e.target.closest("[data-copy]");
     if (btn) {
       navigator.clipboard?.writeText(btn.dataset.copy).then(() => { btn.textContent = "✓"; setTimeout(() => (btn.textContent = "⧉"), 1200); });
     }
+  });
+  $("dlg").addEventListener("submit", (e) => {
+    if (e.target.id === "libForm") { e.preventDefault(); if (current) { const q = $("libQ").value; renderGrab(current); $("libQ").value = q; findInLibrary(current); } }
   });
   $("f").addEventListener("submit", search);
   // Deep links: …/booklookup?q=Dune&author=Frank+Herbert&type=ebook (or ?isbn= / ?asin=)
@@ -300,6 +412,7 @@
   if (preset) $("q").value = preset.slice(0, 300);
   if (params.get("author")) $("author").value = params.get("author").slice(0, 200);
   if (["ebook", "audiobook"].includes(params.get("type"))) $("type").value = params.get("type");
+  api("me").then((m) => { me = m || me; }).catch(() => {});
   loadSources().then(() => { if (preset) search(); });
 })();
 </script>

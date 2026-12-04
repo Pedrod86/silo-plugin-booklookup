@@ -1,6 +1,6 @@
 {
   "plugin_id": "community.book-lookup",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
   "presentation": {
@@ -64,6 +64,12 @@
       "method": "GET",
       "path": "/booklookup/*",
       "access": "authenticated"
+    },
+    {
+      "id": "apply",
+      "method": "POST",
+      "path": "/booklookup/api/apply",
+      "access": "admin"
     }
   ],
   "global_config_schema": [
@@ -241,6 +247,39 @@
                 "label": "Off"
               }
             ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "silo_api_key",
+      "title": "Silo API key (for Grab metadata)",
+      "description": "An API key owned by an admin account (Settings → API keys, unscoped). Lets the Book Lookup page apply a result's metadata and cover to a book in your library. Leave empty to keep the page lookup-only.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "API key",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "silo_url",
+      "title": "Silo address (for Grab metadata)",
+      "description": "How this plugin reaches your Silo server. The default suits a plugin on the same machine.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "value",
+            "label": "Address",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "default_value": "http://127.0.0.1:8080",
+            "placeholder": "http://127.0.0.1:8080"
           }
         ]
       }
