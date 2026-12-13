@@ -27,15 +27,22 @@ Goodreads, Amazon and StoryGraph aren't included because none of them has a publ
 - **Ranking:** results are ordered by how closely the title, author and year match, plus how many sources agree. For books, Hardcover's fields take priority, then Google, Open Library, ISBNdb and Apple. For audiobooks, Audible and Audnexus come first.
 - **Get metadata:** the source you picked loads first. With **Fill gaps** on, the other sources fill any empty fields using their own IDs and the ISBN or ASIN. A record found that way is only used if its title matches.
 - A bare ISBN (`978…`) or ASIN (`B0…`) in the title field is detected automatically.
+- Silo sends the book's title and author as one string (`Dune Frank Herbert`). The plugin searches it as keywords and works out which words are the author, so the novel *Dune* ranks above a study guide called *Frank Herbert's Dune*.
 
 ## Grab metadata into your library
 
-On the Book Lookup page, open a result and use **Grab metadata**: find the book in your library and apply the result's details and cover to it. Silo identifies the book with the result's IDs (its source ID, ISBN and ASIN) and pulls the metadata through this plugin, the same as **Match item** does.
+On the Book Lookup page, open a result and use **Grab metadata**: find the book in your library and apply the result to it. The plugin:
+
+1. links the book to the result's IDs (its source ID, ISBN and ASIN) with Silo's match, so later refreshes keep it,
+2. writes the result's title, description, subtitle, year, release date, publisher, genres and runtime straight onto the book, and
+3. downloads the result's cover and uploads it as the book's cover.
+
+The page then lists what it applied and warns about any step that didn't work.
 
 - Admins only, because it changes library metadata.
-- Needs an **API key from an admin account** in the plugin's settings (**Silo API key**). Make it unscoped, or scoped to cover catalog reads and match repair.
+- Needs an **API key from an admin account** in the plugin's settings (**Silo API key**). Make it unscoped, or scoped to cover catalog reads, metadata edits, artwork and match repair.
 - **Silo address** defaults to `http://127.0.0.1:8080`. Change it if the plugin reaches Silo another way.
-- Book Lookup must be in that library's metadata provider chain, or Silo won't ask it for the details.
+- Authors and narrators come through the match step, so keep Book Lookup in that library's metadata provider chain.
 - A link such as `…/booklookup?content_id=<id>&q=<title>` opens the page ready to grab metadata for that one book.
 
 ## Build

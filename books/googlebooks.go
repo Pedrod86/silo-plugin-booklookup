@@ -65,6 +65,8 @@ func (s *GoogleBooks) Search(ctx context.Context, q Query) ([]Book, error) {
 	switch {
 	case q.ISBN != "":
 		terms = append(terms, "isbn:"+q.ISBN)
+	case q.Text != "":
+		terms = append(terms, q.Text)
 	default:
 		if q.Title != "" {
 			terms = append(terms, "intitle:"+q.Title)

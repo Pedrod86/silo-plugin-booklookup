@@ -349,5 +349,8 @@ func httpsURL(u string) string {
 
 // searchTerms joins title and author for full-text endpoints.
 func searchTerms(q Query) string {
+	if t := strings.TrimSpace(q.Text); t != "" {
+		return t
+	}
 	return strings.TrimSpace(strings.TrimSpace(q.Title) + " " + strings.TrimSpace(q.Author))
 }

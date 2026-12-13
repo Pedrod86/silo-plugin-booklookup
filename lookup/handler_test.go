@@ -3,6 +3,7 @@ package lookup
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"silo-plugin-booklookup/books"
 )
 
-type fakeSource struct{}
+type fakeSource struct{ cover string }
 
 func (fakeSource) ID() string          { return "openlibrary" }
 func (fakeSource) Name() string        { return "Open Library" }
@@ -20,8 +21,9 @@ func (fakeSource) Configured() bool    { return true }
 func (fakeSource) Search(_ context.Context, q books.Query) ([]books.Book, error) {
 	return []books.Book{{Source: "openlibrary", SourceID: "OL1W", Title: q.Title, ISBN13: "9780441013593"}}, nil
 }
-func (fakeSource) Fetch(_ context.Context, id string, _ books.Query) (*books.Book, error) {
-	return &books.Book{Source: "openlibrary", SourceID: id, Title: "Dune"}, nil
+func (f fakeSource) Fetch(_ context.Context, id string, _ books.Query) (*books.Book, error) {
+	return &books.Book{Source: "openlibrary", SourceID: id, Title: "Dune", Description: "Desert planet.", Year: 1965,
+		PublishedDate: "1965-08-01", Publisher: "Chilton", Genres: []string{"Science fiction"}, CoverURL: f.cover}, nil
 }
 
 func TestHandler(t *testing.T) {
@@ -56,7 +58,13 @@ func TestHandler(t *testing.T) {
 }
 
 func TestGrabMetadata(t *testing.T) {
-	var applied map[string]any
+	jpeg := append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 4096)...)
+	covers := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(jpeg) }))
+	defer covers.Close()
+	var applied, edited map[string]any
+	var uploadType string
+	var uploaded int
+	matchFails := false
 	var auth, profile string
 	silo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
@@ -69,14 +77,33 @@ func TestGrabMetadata(t *testing.T) {
 			_, _ = w.Write([]byte(`{"items":[{"content_id":"ebook:dune","title":"Dune","authors":["Frank Herbert"],"type":"ebook"}]}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/admin/items/ebook:dune/match/apply":
 			_ = json.NewDecoder(r.Body).Decode(&applied)
-			_, _ = w.Write([]byte(`{"content_id":"ebook:dune","updated":true}`))
+			if matchFails {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"detail":"Failed to apply match"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"content_id":"ebook:dune","updated":false}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/v2/admin/items/ebook:dune/metadata":
+			edited = nil
+			_ = json.NewDecoder(r.Body).Decode(&edited)
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/admin/items/ebook:dune/images/upload":
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Errorf("upload form: %v", err)
+			}
+			uploadType = r.FormValue("type")
+			if f, _, err := r.FormFile("image"); err == nil {
+				b, _ := io.ReadAll(f)
+				uploaded = len(b)
+			}
+			_, _ = w.Write([]byte(`{"content_id":"ebook:dune"}`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer silo.Close()
-	e := books.NewWithSources(books.Options{}, []books.Source{fakeSource{}})
-	s := &Silo{BaseURL: silo.URL, APIKey: "sa_test"}
+	e := books.NewWithSources(books.Options{}, []books.Source{fakeSource{cover: covers.URL + "/cover.jpg"}})
+	s := &Silo{BaseURL: silo.URL, APIKey: "sa_test", HTTP: covers.Client()}
 	h := &Handler{Engine: func() *books.Engine { return e }, Silo: func() *Silo { return s }}
 	do := func(method, path, body string, admin bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -102,9 +129,21 @@ func TestGrabMetadata(t *testing.T) {
 	if r := do(http.MethodPost, "/booklookup/api/apply", body, false); r.Code != http.StatusForbidden {
 		t.Errorf("apply as viewer: %d", r.Code)
 	}
-	if r := do(http.MethodPost, "/booklookup/api/apply", body, true); r.Code != 200 || !strings.Contains(r.Body.String(), `"updated":true`) {
+	if r := do(http.MethodPost, "/booklookup/api/apply", body, true); r.Code != 200 || !strings.Contains(r.Body.String(), `"updated":true`) || !strings.Contains(r.Body.String(), `"cover":true`) {
 		t.Fatalf("apply: %d %s", r.Code, r.Body)
 	}
+	if edited["title"] != "Dune" || edited["overview"] != "Desert planet." || edited["year"] != float64(1965) || edited["release_date"] != "1965-08-01" || edited["status"] != "matched" {
+		t.Errorf("edit: %v", edited)
+	}
+	if uploadType != "poster" || uploaded != len(jpeg) {
+		t.Errorf("upload: type=%q bytes=%d", uploadType, uploaded)
+	}
+	// A failed match still writes the details, with a warning.
+	matchFails, edited = true, nil
+	if r := do(http.MethodPost, "/booklookup/api/apply", body, true); r.Code != 200 || !strings.Contains(r.Body.String(), "couldn't link") || edited["title"] != "Dune" {
+		t.Errorf("apply with failed match: %d %s %v", r.Code, r.Body, edited)
+	}
+	matchFails = false
 	ids, _ := applied["provider_ids"].(map[string]any)
 	if ids["book-lookup"] != "openlibrary:OL1W" || ids["isbn"] != "9780441013593" || ids["openlibrary"] != "OL1W" || ids["bogus"] != nil {
 		t.Errorf("provider ids: %v", ids)

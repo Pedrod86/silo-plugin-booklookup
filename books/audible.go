@@ -91,6 +91,8 @@ func (s *Audible) Search(ctx context.Context, q Query) ([]Book, error) {
 	switch {
 	case q.ISBN != "":
 		v.Set("keywords", q.ISBN)
+	case q.Text != "":
+		v.Set("keywords", q.Text)
 	case q.Title != "" || q.Author != "":
 		if q.Title != "" {
 			v.Set("title", q.Title)

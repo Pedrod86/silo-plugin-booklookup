@@ -110,8 +110,10 @@ type metadataServer struct {
 
 func (metadataServer) Search(ctx context.Context, req *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
 	ids := stringMap(req.GetProviderIds())
+	// Silo folds the item's author into Query ("Dune Frank Herbert"), so it
+	// is searched as free text, not as a title.
 	q := books.Query{
-		Title: req.GetQuery(),
+		Text:  req.GetQuery(),
 		Year:  int(req.GetYear()),
 		Kind:  books.ParseKind(req.GetItemType()),
 		ISBN:  ids["isbn"],

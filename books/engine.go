@@ -131,7 +131,13 @@ func (e *Engine) active(only []string, k Kind) []Source {
 
 // Normalize fills ISBN/ASIN when the title field holds one.
 func Normalize(q Query) Query {
-	q.Title, q.Author = strings.TrimSpace(q.Title), strings.TrimSpace(q.Author)
+	q.Title, q.Author, q.Text = strings.TrimSpace(q.Title), strings.TrimSpace(q.Author), strings.Join(strings.Fields(q.Text), " ")
+	if q.ISBN == "" && LooksLikeISBN(q.Text) {
+		q.ISBN, q.Text = NormalizeISBN(q.Text), ""
+	}
+	if q.ASIN == "" && LooksLikeASIN(q.Text) {
+		q.ASIN, q.Text = strings.ToUpper(q.Text), ""
+	}
 	if q.ISBN == "" && LooksLikeISBN(q.Title) {
 		q.ISBN, q.Title = NormalizeISBN(q.Title), ""
 	}
@@ -153,7 +159,7 @@ func (e *Engine) Search(ctx context.Context, q Query, only []string) ([]Book, ma
 	}
 	q = Normalize(q)
 	errs := map[string]string{}
-	if q.Title == "" && q.Author == "" && q.ISBN == "" && q.ASIN == "" {
+	if q.Title == "" && q.Author == "" && q.Text == "" && q.ISBN == "" && q.ASIN == "" {
 		return nil, errs
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.opts.Timeout)
@@ -357,6 +363,9 @@ func score(q Query, b Book) float64 {
 	if q.Title != "" {
 		s += 2 * similarity(normKey(q.Title), normKey(b.Title))
 	}
+	if q.Text != "" && q.Title == "" && q.Author == "" {
+		s += textScore(q.Text, b)
+	}
 	if q.Author != "" {
 		best := 0.0
 		for _, a := range b.Authors() {
@@ -379,6 +388,39 @@ func score(q Query, b Book) float64 {
 	}
 	if b.Description != "" {
 		s += 0.1
+	}
+	return s
+}
+
+// textScore scores a record against free text holding a title and maybe an
+// author ("Dune Frank Herbert"). Words of the record's author names count
+// toward the author; the rest of the text is compared with its title, so the
+// study guide "Frank Herbert's Dune" ranks below the novel "Dune".
+func textScore(text string, b Book) float64 {
+	words := strings.Fields(normKey(text))
+	author := map[string]bool{}
+	for _, a := range b.Authors() {
+		for _, w := range strings.Fields(normKey(a)) {
+			author[w] = true
+		}
+	}
+	var rest []string
+	matched := false
+	for _, w := range words {
+		if author[w] {
+			matched = true
+			continue
+		}
+		rest = append(rest, w)
+	}
+	s := 0.0
+	if len(rest) > 0 {
+		s += 2 * similarity(strings.Join(rest, " "), normKey(b.Title))
+	} else {
+		s += 2 * similarity(strings.Join(words, " "), normKey(b.Title))
+	}
+	if matched {
+		s += 1
 	}
 	return s
 }

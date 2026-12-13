@@ -271,3 +271,17 @@ func TestAppleCoverUpscaled(t *testing.T) {
 		t.Errorf("%+v", b)
 	}
 }
+
+// Silo folds the author into the search text; the novel must outrank a
+// study guide whose title holds the author's name.
+func TestTextScoreSeparatesAuthor(t *testing.T) {
+	novel := Book{Title: "Dune", People: []Person{{Name: "Frank Herbert", Role: "author"}}}
+	guide := Book{Title: "Frank Herbert's Dune", People: []Person{{Name: "Tim O'Reilly", Role: "author"}}}
+	q := Normalize(Query{Text: "Dune Frank Herbert"})
+	if a, b := score(q, novel), score(q, guide); a <= b {
+		t.Fatalf("novel %.2f should beat guide %.2f", a, b)
+	}
+	if q := Normalize(Query{Text: " 978-0-441-01359-3 "}); q.ISBN != "9780441013593" || q.Text != "" {
+		t.Fatalf("isbn in text: %+v", q)
+	}
+}

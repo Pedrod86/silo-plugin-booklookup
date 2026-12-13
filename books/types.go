@@ -30,7 +30,11 @@ func ParseKind(s string) Kind {
 
 // Query is a search request.
 type Query struct {
-	Title    string
+	Title string
+	// Text is free text that may hold a title and an author together, as
+	// Silo sends it ("Dune Frank Herbert"). Sources search it as keywords
+	// and ranking works out which words are the author.
+	Text     string
 	Author   string
 	ISBN     string
 	ASIN     string

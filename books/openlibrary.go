@@ -93,6 +93,8 @@ func (s *OpenLibrary) Search(ctx context.Context, q Query) ([]Book, error) {
 	p := url.Values{}
 	if q.ISBN != "" {
 		p.Set("isbn", q.ISBN)
+	} else if q.Text != "" {
+		p.Set("q", q.Text)
 	} else {
 		if q.Title != "" {
 			p.Set("title", q.Title)

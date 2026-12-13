@@ -75,7 +75,7 @@ func (s *ISBNdb) Search(ctx context.Context, q Query) ([]Book, error) {
 		v.Set("language", q.Language)
 	}
 	// Title-only searches are more precise; fall back to full text.
-	if q.Title != "" && q.Author == "" {
+	if q.Text == "" && q.Title != "" && q.Author == "" {
 		v.Set("column", "title")
 		term = q.Title
 	}

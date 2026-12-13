@@ -348,9 +348,12 @@
     btn.innerHTML = '<span class="spin"></span>';
     try {
       const ids = Object.assign({}, b.ids || {});
-      await post("apply", { content_id: btn.dataset.grab, source: b.source, source_id: b.source_id, isbn13: b.isbn13 || "", asin: b.asin || "", ids });
+      const res = await post("apply", { content_id: btn.dataset.grab, source: b.source, source_id: b.source_id, isbn13: b.isbn13 || "", asin: b.asin || "", kind: b.kind || $("type").value || "", ids });
+      if (!res.updated) throw new Error("the sources had no details to apply for this book");
       btn.textContent = "✓ Grabbed";
-      if (msg) msg.innerHTML = `<span class="ok">Metadata and cover from ${esc(NAMES[b.source] || b.source)} applied to ${esc(btn.dataset.title || "your book")}. It can take a moment to show in Silo.</span>`;
+      const what = (res.fields || []).concat(res.cover ? ["cover"] : []);
+      const warn = (res.warnings || []).map((w) => '<br><span class="warn">' + esc(w) + "</span>").join("");
+      if (msg) msg.innerHTML = `<span class="ok">Applied ${esc(what.join(", "))} from ${esc(NAMES[b.source] || b.source)} to ${esc(btn.dataset.title || "your book")}. Refresh the book's page in Silo to see it.</span>` + warn;
     } catch (e) {
       btn.disabled = false;
       btn.textContent = label;
