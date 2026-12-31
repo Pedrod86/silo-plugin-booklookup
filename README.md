@@ -59,7 +59,7 @@ You can also push this folder to GitHub. The included workflow (`.github/workflo
 
 ## Install
 
-1. In Silo, go to **Admin → Plugins → Upload Plugin** and upload the zip for your server (`linux-amd64` for most VPSes).
+1. Download the zip for your server from the [latest release](../../releases/latest) (`linux-amd64` for most VPSes). In Silo, go to **Admin → Plugins → Upload Plugin** and upload it.
 2. Open the plugin's settings:
    - **Region:** your Audible or Apple store (default `uk`).
    - **ISBNdb API key** and **ISBNdb plan** (Basic, Premium or Pro; this sets the host and the request rate).

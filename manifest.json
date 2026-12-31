@@ -8,7 +8,7 @@
     "summary": "Book and audiobook metadata from every major provider, merged, plus a lookup page to search them all at once.",
     "description_markdown": "Searches **Hardcover, Google Books, Open Library, ISBNdb, Apple Books, Audible and Audnexus** in parallel, merges duplicate results by ISBN, ASIN and title, and fills missing fields from the other sources.\n\n- **Metadata provider** for ebook and audiobook libraries (covers, descriptions, authors, narrators, series, ISBNs, genres, ratings).\n- **Book Lookup page** in the Silo menu: search by title, author, ISBN or ASIN, compare sources and copy IDs.",
     "setup_markdown": "1. Install the plugin and open its settings.\n2. Optional keys: **ISBNdb** (paid, pick your plan), **Hardcover** (free token from hardcover.app → Settings → API) and **Google Books** (raises quota). Sources that need a key stay off until it is set.\n3. Set **Region** to your Audible / Apple Books store (for example `uk`).\n4. Add **Book Lookup** to your ebook and audiobook libraries' metadata provider chain.\n5. Open **Book Lookup** from the navigation menu to search manually.",
-    "publisher_name": "Peter",
+    "publisher_name": "Pedrod86",
     "license_spdx": "MIT"
   },
   "supported_platforms": [
